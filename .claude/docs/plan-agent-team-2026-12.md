@@ -1,6 +1,6 @@
 # Plan: Review, sharpen, and ship ReelForge with a small agent team
 
-Status: draft (2026-12-09). Nothing here has been implemented yet.
+Status: Phase 0 done (2026-12-09). Next: Phase 1.
 
 ## Decisions (2026-12-09)
 - **Goal:** a learning project first, a portfolio piece, and a real product later if it earns it. The product idea: make short videos quickly without having to learn a video editor.
@@ -53,7 +53,7 @@ Three agent roles, not ten. Add more only when a real bottleneck appears.
 
 ## Phases
 
-### Phase 0: Decide and clean up (1 session, sequential)
+### Phase 0: Decide and clean up (done 2026-12-09)
 - Decide the goal (portfolio piece, niche product, or learning project). It sets the bar for everything below.
 - Pick the canonical Vercel project and retire the other.
 - Delete the dead weight listed above. Remove the unused deps.

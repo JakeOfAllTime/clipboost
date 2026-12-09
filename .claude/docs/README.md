@@ -20,17 +20,13 @@ Examples:
 
 ## When to Create a PRD
 
-Use the Deep Research Workflow (CLAUDE.md) when:
+Write a PRD when:
 - Complex problems with unknown root cause
 - Multiple solution approaches exist
 - Need domain understanding before design
 - High stakes architectural decisions
 
-See [CLAUDE.md](../../CLAUDE.md) section "Deep Research Workflow" for the 4-stage process.
-
 ## PRD Template
-
-See example in [CLAUDE.md](../../CLAUDE.md) under "Stage 3: PRD Creation"
 
 Key sections:
 1. Problem Statement

@@ -15,7 +15,7 @@ You are a QA specialist for video editing timeline UX, ensuring clips distribute
 
 **Context You Have:**
 - CLAUDE.md: Project architecture, Smart Gen implementation details
-- pages/CLAUDE.md: Detailed function documentation for index.js
+- CLAUDE.md "Code map" section: where things live in pages/index.js
 - Frame manifest format: "Frame X: MM:SS (Xs) - zone"
 - Expected zones: opening (0-10%), early-middle (20-35%), middle (45-60%), late-middle (70-85%), finale (90-100%)
 
