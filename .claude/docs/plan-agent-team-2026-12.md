@@ -1,6 +1,6 @@
 # Plan: Review, sharpen, and ship ReelForge with a small agent team
 
-Status: Phase 0 done (2026-12-09). Next: Phase 1.
+Status: Phases 0 and 1 done (2026-12-09). Next: Phase 2.
 
 ## Decisions (2026-12-09)
 - **Goal:** a learning project first, a portfolio piece, and a real product later if it earns it. The product idea: make short videos quickly without having to learn a video editor.
@@ -59,7 +59,12 @@ Three agent roles, not ten. Add more only when a real bottleneck appears.
 - Delete the dead weight listed above. Remove the unused deps.
 - Rewrite `CLAUDE.md` into a short, true file (~150 lines): stack, file map, commands, principles link, how to verify. Move the process essays into `.claude/docs/` or delete them.
 
-### Phase 1: Build the safety net (1–2 sessions, sequential)
+### Phase 1: Build the safety net (done 2026-12-09)
+Shipped: `lib/` extraction of four pure helpers, 27 Vitest unit tests, a 30 s synthetic fixture, Playwright edit-loop tests at 390px/1440px (landing, make clips, Play Clips, Fast Original export) and a CI workflow.
+Deferred: the recorded-response Smart Gen eval. It needs real footage and real API responses to record, so it moves to the Phase 3 Smart Gen lane.
+Found: the keyboard-unreachable upload, the missing drag-and-drop, Fast mode under-filling the Length, and the empty-zone fill behaviour (see CLAUDE.md "Known issues").
+
+Original scope:
 - Add a tiny generated video fixture (ffmpeg testsrc, ~10s, a few hundred KB) checked into `tests/fixtures/`.
 - Add unit tests (Vitest) for pure logic: `resolveAndValidateClips`, timeline math, frame/time rounding, and overlap clamping.
 - Add a Playwright smoke test for the core loop: load fixture → manual clip → Play Clips → export starts. Run it at 390px and 1440px.

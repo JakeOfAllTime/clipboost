@@ -23,9 +23,13 @@ Current plan and phase: [`.claude/docs/plan-agent-team-2026-12.md`](.claude/docs
 npm run dev     # localhost:3000
 npm run build   # must pass before any commit
 npm start       # serve the production build
+npm test        # unit tests (Vitest): tests/unit, pure logic in lib/
+npm run test:e2e  # browser tests (Playwright): needs `npm run build` first; runs at 390px and 1440px
+npm run fixtures  # regenerate tests/fixtures/*.mp4 (needs ffmpeg)
 ```
 
-There are no automated tests yet. Phase 1 of the plan adds them.
+CI (`.github/workflows/ci.yml`) runs unit tests, build and browser tests on every PR and push to `main`.
+The browser tests fail on any console error or failed request.
 
 ## Deploy
 
@@ -38,6 +42,8 @@ There are no automated tests yet. Phase 1 of the plan adds them.
 | Path | What it is |
 |---|---|
 | `pages/index.js` | The entire app: one ~7,600-line `ReelForge` component. Splitting it is Phase 2. |
+| `lib/timeline.js`, `lib/smartgen.js` | Pure logic pulled out of `index.js` (timeline math, frame nudge, clip resolver). Unit-tested. |
+| `tests/` | `unit/` (Vitest), `e2e/` (Playwright edit loop), `fixtures/` (synthetic videos: every frame shows its scene, time and frame number) |
 | `pages/api/analyze-narrative.js` | Server proxy to Anthropic, with a per-instance rate limit |
 | `pages/api/dev-testclip(s).js` | Local-only loaders for `~/Desktop/TestClips`; return 404 in production |
 | `styles/globals.css` | Design tokens (`--bg-*`, `--accent-*`, `--text-*`, `--glow-*`) and shared classes |
@@ -48,7 +54,7 @@ There are no automated tests yet. Phase 1 of the plan adds them.
 Rough layout of `pages/index.js` (find exact spots with grep; line numbers drift):
 - **State, autosave, undo/redo, audio mixer:** top of the component
 - **Auto-generate modes:** UI Fast / Story / Deep = `autoGenMode` `'quick'` / `'smart'` / `'pro'`
-- **Analysis:** `analyzeVideo` (motion, Fast mode, no API), `gatherComprehensiveFrames`, `analyzeNarrativeComprehensive`, `seekMissingMoments`, `selectFinalClips`, `resolveAndValidateClips` (the authority for clip times and zone balance), `applyGentleBeatSync`
+- **Analysis:** `analyzeVideo` (motion, Fast mode, no API), `gatherComprehensiveFrames`, `analyzeNarrativeComprehensive`, `seekMissingMoments`, `selectFinalClips`, `applyGentleBeatSync`. `resolveAndValidateClips` (the authority for clip times and zone balance) lives in `lib/smartgen.js`.
 - **Upload:** `loadVideoFile`, `optimizeVideoForEditing`, `loadDevTestClip`
 - **Play Clips:** dual-video hot swap. See `buildPreviewTimeline`, `startEnhancedPreview`, `markStandbyReadyAfterFrame`, and the "Architectural Decisions" section of the principles doc.
 - **Timeline and precision editing:** `createAnchorAtTime`, `deleteAnchor`, `nudgeAnchor`, the boundary map, the rail puck, and the mouse/touch handlers
@@ -67,7 +73,7 @@ Rough layout of `pages/index.js` (find exact spots with grep; line numbers drift
 
 ## Verifying a change
 
-1. `npm run build` passes.
+1. `npm test`, `npm run build` and `npm run test:e2e` pass. When fixing a bug, add a test that fails without the fix.
 2. Run the app and exercise the changed flow at 390px and 1440px. Playwright is available (`require('playwright')`). Check the console for errors.
 3. For UI changes, take before/after screenshots.
 4. For Smart Gen changes, log each clip's start/end and confirm the spread across the timeline.
@@ -76,4 +82,8 @@ Rough layout of `pages/index.js` (find exact spots with grep; line numbers drift
 
 - `/api/analyze-narrative` forwards client-built `messages`, so anyone can use the API key for any prompt. Fix: build the prompt server-side (plan Phase 3, security lane).
 - Landing hero gradient ends in a hard seam on desktop. Mobile workflow step labels truncate.
+- "Choose Video" can't be reached by keyboard: the file input is `display:none` inside a `<label>`. A `test.fixme` in `tests/e2e/edit-loop.spec.js` covers it.
+- Landing copy says "Drop in raw footage", but there are no drag-and-drop handlers.
+- Fast mode can return a shorter reel than the Length slider asks for (30 s fixture, 20 s requested → 12 s).
+- On videos over 5 min with no finale clip, `resolveAndValidateClips` fills *every* empty zone, not just the finale, so the reel can grow. Is that intended?
 - `.github/workflows/claude.yml` (the `@claude` GitHub agent) needs an `ANTHROPIC_API_KEY` repo secret to run.
