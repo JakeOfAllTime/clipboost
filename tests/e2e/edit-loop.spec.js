@@ -16,6 +16,11 @@ test.beforeEach(async ({ page }, testInfo) => {
   page.on('response', res => {
     if (res.status() >= 400) testInfo.problems.push(`${res.status()} ${res.url()}`);
   });
+  page.on('requestfailed', req => {
+    // <video> cancels in-flight reads of the local blob whenever it seeks; that is normal.
+    if (req.url().startsWith('blob:') && req.failure()?.errorText === 'net::ERR_ABORTED') return;
+    testInfo.problems.push(`request failed (${req.failure()?.errorText}): ${req.url()}`);
+  });
 });
 
 test.afterEach(async ({}, testInfo) => {
