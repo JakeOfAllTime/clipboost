@@ -23,6 +23,8 @@ import Head from 'next/head';
 import { Upload, Play, Pause, Trash2, Sparkles, Download, X, RotateCcw, RotateCw, Edit, ChevronLeft, ChevronRight, ChevronDown, ZoomIn, ZoomOut } from 'lucide-react';
 import { FFmpeg } from '@ffmpeg/ffmpeg';
 import { fetchFile } from '@ffmpeg/util';
+import { FRAME_STEP, formatTime as formatTimeLabel, computePreviewTimeline, findSegmentAtTime as findSegmentInTimeline, nudgeBoundary } from '../lib/timeline';
+import { resolveAndValidateClips } from '../lib/smartgen';
 
 const isLocalDev =
   process.env.NODE_ENV !== 'production' ||
@@ -43,7 +45,6 @@ const isTextEditingTarget = (target) => {
 };
 
 const ReelForge = () => {
-  const FRAME_STEP = 1 / 30;
 
   // Core video state
   const [video, setVideo] = useState(null);
@@ -464,12 +465,7 @@ const dismissRestoreToast = () => {
 };
 
   // Utility functions (memoized)
-  const formatTime = useCallback((seconds) => {
-    if (seconds == null || isNaN(seconds)) return '0:00';
-    const mins = Math.floor(seconds / 60);
-    const secs = Math.floor(seconds % 60);
-    return `${mins}:${secs.toString().padStart(2, '0')}`;
-  }, []);
+  const formatTime = formatTimeLabel;
 
   const anchorColors = useMemo(() => [
     { bg: 'bg-cyan-500/30', border: 'border-cyan-400/80', handle: 'bg-cyan-400', glow: 'shadow-[0_0_15px_rgba(0,212,255,0.4)]' },
@@ -2190,100 +2186,6 @@ Respond with ONLY valid JSON (no markdown, no explanation):
   }
 };
 
-// Smart Gen timestamp resolver + zone-distribution guard.
-// Root cause of the "clips pile at 0:00" bug: anchor code used `clip.startTime ?? 0`,
-// so when Claude's response omitted/mangled startTime, every clip fell back to 0.
-// Fix: resolve start from the moment inventory (allMoments[momentIndex-1].timestamp),
-// then rebalance the result if any zone holds >40% or the finale zone is empty on
-// longer videos (where gatherComprehensiveFrames already sampled it).
-const resolveAndValidateClips = (selectedClips, allMoments, videoDuration) => {
-  if (!Array.isArray(selectedClips) || selectedClips.length === 0) return [];
-  const clampStart = (t) => Math.max(0, Math.min(t, Math.max(0, videoDuration - 1)));
-  const clampEnd = (t) => Math.max(1, Math.min(t, videoDuration));
-
-  const resolveOne = (clip) => {
-    const idx = (clip.momentIndex ?? 0) - 1;
-    const moment = (idx >= 0 && idx < allMoments.length) ? allMoments[idx] : null;
-    const rawStart = moment?.timestamp ?? clip.startTime ?? clip.start ?? 0;
-    const rawLen =
-      clip.clipLength ??
-      ((clip.endTime ?? clip.end ?? 0) - (clip.startTime ?? clip.start ?? 0)) ??
-      4;
-    const len = Math.max(1.5, Math.min(10, Number.isFinite(rawLen) && rawLen > 0 ? rawLen : 4));
-    const start = clampStart(rawStart);
-    return {
-      start,
-      end: clampEnd(start + len),
-      _narrativeReason: clip.reason || moment?.description || 'Selected moment',
-      _importance: clip.importance ?? moment?.importance ?? 0.5,
-      _zone: moment?.zone || 'unknown',
-      _momentIndex: clip.momentIndex
-    };
-  };
-
-  // Resolve and dedupe by rounded start time (Claude occasionally returns near-duplicates).
-  const seen = new Set();
-  let resolved = selectedClips.map(resolveOne).filter(c => {
-    const key = Math.round(c.start * 10);
-    if (seen.has(key)) return false;
-    seen.add(key);
-    return true;
-  });
-
-  const zoneNames = ['opening', 'early', 'middle', 'late', 'finale'];
-  const countZones = (clips) => zoneNames.reduce((acc, n) => {
-    acc[n] = clips.filter(c => c._zone === n).length;
-    return acc;
-  }, {});
-
-  const zoneCount = countZones(resolved);
-  const total = resolved.length || 1;
-  const overloadedZone = zoneNames.find(n => zoneCount[n] / total > 0.4 && zoneCount[n] >= 3);
-  const finaleMissing = videoDuration > 300 && zoneCount.finale === 0;
-
-  if (overloadedZone || finaleMissing) {
-    console.warn(`⚠️ Smart Gen distribution failed: ${JSON.stringify(zoneCount)} — rebalancing`);
-
-    const usedIndices = new Set(resolved.map(c => c._momentIndex).filter(Boolean));
-    const emptyZones = zoneNames.filter(n => zoneCount[n] === 0);
-
-    for (const zoneName of emptyZones) {
-      const pick = allMoments
-        .map((m, i) => ({ moment: m, idx: i + 1 }))
-        .filter(({ moment, idx }) => moment.zone === zoneName && !usedIndices.has(idx))
-        .sort((a, b) => (b.moment.importance || 0) - (a.moment.importance || 0))[0];
-      if (!pick) continue;
-
-      // Drop the weakest clip from the overloaded zone so we swap, not append.
-      if (overloadedZone) {
-        const dropIdx = resolved
-          .map((c, i) => ({ c, i }))
-          .filter(x => x.c._zone === overloadedZone)
-          .sort((a, b) => (a.c._importance || 0) - (b.c._importance || 0))[0]?.i;
-        if (dropIdx !== undefined) resolved.splice(dropIdx, 1);
-      }
-
-      const start = clampStart(pick.moment.timestamp);
-      resolved.push({
-        start,
-        end: clampEnd(start + 4),
-        _narrativeReason: pick.moment.description || 'Zone coverage',
-        _importance: pick.moment.importance || 0.5,
-        _zone: zoneName,
-        _momentIndex: pick.idx
-      });
-      usedIndices.add(pick.idx);
-    }
-
-    console.log('✅ Smart Gen rebalanced:', countZones(resolved));
-  } else {
-    console.log('✅ Smart Gen zone distribution OK:', zoneCount);
-  }
-
-  resolved.sort((a, b) => a.start - b.start);
-  return resolved;
-};
-
 // Multi-modal analysis combining vision and audio
 const analyzeMultiModal = async (frames, transcript, audioTopics, targetDuration = 60) => {
   try {
@@ -2844,40 +2746,17 @@ const refineWithSpeechPauses = (cuts, pauses) => {
       return [];
     }
 
-    const timeline = [];
-    let previewTime = 0;
-
-    // Sort anchors by start time
-    const sortedAnchors = [...anchors].sort((a, b) => a.start - b.start);
-
-    sortedAnchors.forEach((anchor, index) => {
-      const segmentDuration = anchor.end - anchor.start;
-
-      timeline.push({
-        index,
-        anchorId: anchor.id,
-        previewStart: previewTime,
-        previewEnd: previewTime + segmentDuration,
-        sourceStart: anchor.start,
-        sourceEnd: anchor.end,
-        musicTime: musicStartTime + previewTime, // Music plays linearly through preview
-        duration: segmentDuration
-      });
-
-      previewTime += segmentDuration;
-    });
-
+    const { timeline, totalDuration } = computePreviewTimeline(anchors, musicStartTime);
     setPreviewTimeline(timeline);
-    setPreviewTotalDuration(previewTime);
+    setPreviewTotalDuration(totalDuration);
     return timeline;
   }, [anchors, musicStartTime]);
 
   // Find which segment contains the preview time
-  const findSegmentAtTime = useCallback((time) => {
-    return previewTimeline.find(seg =>
-      time >= seg.previewStart && time < seg.previewEnd
-    ) || previewTimeline[previewTimeline.length - 1];
-  }, [previewTimeline]);
+  const findSegmentAtTime = useCallback(
+    (time) => findSegmentInTimeline(previewTimeline, time),
+    [previewTimeline]
+  );
 
   // Seek to preview time
   const seekPreviewTime = useCallback((previewTime) => {
@@ -3782,33 +3661,9 @@ const refineWithSpeechPauses = (cuts, pauses) => {
     const activeAnchorId = selectedAnchorRef.current;
     if (!activeAnchorId) return;
 
-    const sortedAnchors = [...anchorsRef.current].sort((a, b) => a.start - b.start);
-    const activeIndex = sortedAnchors.findIndex(a => a.id === activeAnchorId);
-    const previousAnchor = activeIndex > 0 ? sortedAnchors[activeIndex - 1] : null;
-    const nextAnchor = activeIndex >= 0 && activeIndex < sortedAnchors.length - 1 ? sortedAnchors[activeIndex + 1] : null;
-    const minStart = previousAnchor ? previousAnchor.end : 0;
-    const maxEnd = nextAnchor ? nextAnchor.start : duration;
-
-    let focusedTime = null;
-    let changed = false;
-    const updated = anchorsRef.current.map(a => {
-      if (a.id !== activeAnchorId) return a;
-      const delta = direction * frames * FRAME_STEP;
-      if (handle === 'start') {
-        const newStart = Math.max(minStart, Math.min(a.start + delta, a.end - FRAME_STEP));
-        if (newStart === a.start) return a;
-        changed = true;
-        focusedTime = newStart;
-        return { ...a, start: newStart };
-      }
-      const newEnd = Math.max(a.start + FRAME_STEP, Math.min(a.end + delta, maxEnd));
-      if (newEnd === a.end) return a;
-      changed = true;
-      focusedTime = newEnd;
-      return { ...a, end: newEnd };
-    });
-
-    if (!changed) return;
+    const result = nudgeBoundary(anchorsRef.current, activeAnchorId, handle, direction, frames, duration);
+    if (!result) return;
+    const { anchors: updated, focusedTime } = result;
     anchorsRef.current = updated;
     setAnchors(updated);
     setSelectedClipFocusTime(focusedTime);
