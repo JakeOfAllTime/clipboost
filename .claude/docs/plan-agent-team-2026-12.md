@@ -1,6 +1,12 @@
 # Plan: Review, sharpen, and ship ReelForge with a small agent team
 
-Status: draft for discussion (2026-12-09). Nothing here has been implemented yet.
+Status: draft (2026-12-09). Nothing here has been implemented yet.
+
+## Decisions (2026-12-09)
+- **Goal:** a learning project first, a portfolio piece, and a real product later if it earns it. The product idea: make short videos quickly without having to learn a video editor.
+- **Canonical deploy:** Vercel project `clipboost`, production domain `clipboost-ten.vercel.app`, auto-deployed from `main`. Retire `clipboost-loupe-refactor`.
+- **Consequence:** agent work lands on branches and only produces Vercel preview URLs. Production changes only when Jake merges to `main`.
+- **Test media:** two tiers. Generated synthetic clips (Tier 1) run in CI; Jake's real footage (Tier 2) is used for manual judgement of AI quality.
 
 ## Where the project stands (checked 2026-12-09)
 
