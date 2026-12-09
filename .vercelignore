@@ -5,5 +5,3 @@ node_modules
 *.log
 .git
 .DS_Store
-clipboost-production
-clipboost-vercel-snapshot-*.txt

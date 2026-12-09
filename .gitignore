@@ -16,3 +16,7 @@ yarn-error.log*
 .env*.local
 .env.local
 .vercel
+
+# test output
+/test-results
+/playwright-report
