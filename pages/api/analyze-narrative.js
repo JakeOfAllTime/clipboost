@@ -1,6 +1,10 @@
 // API Route: Server-side narrative analysis with Claude Vision API
 // AUDIT #26, #27: per-IP rate limit (10-burst / 1-per-30s), 25MB body cap,
 // generic error envelope to the client (full detail logged server-side).
+// Issue #4: the browser sends data only; prompts are built here
+// (lib/analysisRequest.js), so this is not a general-purpose API proxy.
+
+import { AnalysisRequestError, buildAnalysisMessages } from '../../lib/analysisRequest';
 
 export const config = {
   api: {
@@ -52,16 +56,22 @@ export default async function handler(req, res) {
   }
 
   try {
-    const { messages, videoType, analysisMode } = req.body;
-
-    if (!messages || !Array.isArray(messages)) {
-      return res.status(400).json({ error: 'Invalid request format.' });
+    let request;
+    try {
+      request = buildAnalysisMessages(req.body);
+    } catch (err) {
+      if (err instanceof AnalysisRequestError) {
+        console.warn(`🛑 Rejected analysis request: ${err.message}`);
+        return res.status(400).json({ error: 'Invalid request format.' });
+      }
+      throw err;
     }
+    const { kind, mode, messages } = request;
 
     const payloadSize = JSON.stringify(req.body).length;
     const payloadMB = (payloadSize / (1024 * 1024)).toFixed(2);
-    const model = analysisMode === 'deep' || analysisMode === 'pro' ? DEEP_MODEL : STORY_MODEL;
-    console.log(`📸 API: Analyzing video [${videoType || 'visual-only'}:${analysisMode || 'story'}]`);
+    const model = mode === 'deep' ? DEEP_MODEL : STORY_MODEL;
+    console.log(`📸 API: Analyzing video [${kind}:${mode}]`);
     console.log(`🧠 API model: ${model}`);
     console.log(`📦 Payload size: ${payloadMB}MB (${payloadSize} bytes)`);
 

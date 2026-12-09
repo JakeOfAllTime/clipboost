@@ -44,7 +44,7 @@ The browser tests fail on any console error or failed request.
 | `pages/index.js` | The entire app: one ~7,600-line `ReelForge` component. Splitting it is Phase 2. |
 | `lib/timeline.js`, `lib/smartgen.js` | Pure logic pulled out of `index.js` (timeline math, frame nudge, clip resolver). Unit-tested. |
 | `tests/` | `unit/` (Vitest), `e2e/` (Playwright edit loop), `fixtures/` (synthetic videos: every frame shows its scene, time and frame number) |
-| `pages/api/analyze-narrative.js` | Server proxy to Anthropic, with a per-instance rate limit |
+| `pages/api/analyze-narrative.js` | Smart Gen endpoint: validates a data-only request (`lib/analysisRequest.js`), builds the prompt (`lib/prompts.js`), calls Anthropic. Per-instance rate limit. |
 | `pages/api/dev-testclip(s).js` | Local-only loaders for `~/Desktop/TestClips`; return 404 in production |
 | `styles/globals.css` | Design tokens (`--bg-*`, `--accent-*`, `--text-*`, `--glow-*`) and shared classes |
 | `.claude/agents/` | Sub-agent prompts: `design-reviewer`, `timeline-validator` |
@@ -64,6 +64,7 @@ Rough layout of `pages/index.js` (find exact spots with grep; line numbers drift
 ## Rules
 
 - Media never leaves the browser. Only downscaled analysis frames go to `/api/analyze-narrative`.
+- Prompt text lives only in `lib/prompts.js` (server side). The browser sends data, never prompts. Prompt wording changes show up as snapshot diffs (`npx vitest run -u` to accept).
 - Clip times come from the frame/moment inventory, never from the model's free-text timestamps.
 - Clips must spread across the video, not cluster at 0:00.
 - No `alert()` or `confirm()`; use `showToast`. No modals that pop in unprompted. Empty states occupy their space before content arrives.
@@ -80,7 +81,7 @@ Rough layout of `pages/index.js` (find exact spots with grep; line numbers drift
 
 ## Known issues (as of 2026-12-09)
 
-- `/api/analyze-narrative` forwards client-built `messages`, so anyone can use the API key for any prompt. Fix: build the prompt server-side (plan Phase 3, security lane).
+- The `/api/analyze-narrative` rate limit is in memory per serverless instance. Keep a monthly spend limit set in the Anthropic console.
 - Landing hero gradient ends in a hard seam on desktop. Mobile workflow step labels truncate.
 - "Choose Video" can't be reached by keyboard: the file input is `display:none` inside a `<label>`. A `test.fixme` in `tests/e2e/edit-loop.spec.js` covers it.
 - Landing copy says "Drop in raw footage", but there are no drag-and-drop handlers.
