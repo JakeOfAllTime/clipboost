@@ -5690,8 +5690,10 @@ const exportVideo = async () => {
 
                     {/* Play/Pause Overlay Button — hidden during Play Clips (preview owns playback) */}
                     <button
+                      type="button"
+                      aria-label={(isPreviewMode ? isPreviewPlaying : isPlaying) ? 'Pause video' : 'Play video'}
                       onClick={isPreviewMode ? togglePreviewPlayback : togglePlay}
-                      className={`absolute inset-0 flex items-center justify-center transition-all duration-300 ${
+                      className={`absolute inset-0 flex items-center justify-center transition-all duration-300 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-white ${
                         isPreviewMode
                           ? (isPreviewPlaying
                               ? 'bg-black/0 opacity-0 group-hover:opacity-100 group-hover:bg-black/20'
@@ -6099,7 +6101,9 @@ const exportVideo = async () => {
                                   }}
                                 />
 	                                <button
-	                                  className="absolute inset-0 flex items-center justify-center transition-colors hover:bg-black/20"
+	                                  type="button"
+	                                  aria-label={cardVideoPlaying ? 'Pause video' : 'Play video'}
+	                                  className="absolute inset-0 flex items-center justify-center transition-colors hover:bg-black/20 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-inset focus-visible:ring-white"
 	                                  style={{ background: 'transparent' }}
 	                                  onMouseDown={(e) => e.stopPropagation()}
                                   onClick={(e) => {
